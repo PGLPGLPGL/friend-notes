@@ -499,6 +499,22 @@
 <input type="file" id="bgFile" accept="image/*" hidden>
 
 <script>
+/* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
+const BUILD = '2026-12-08-1';
+(async () => {
+  try {
+    const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.text()).trim();
+    if (v && v !== BUILD && !sessionStorage.getItem('fn_auto_reload')) {
+      sessionStorage.setItem('fn_auto_reload', '1');
+      const u = new URL(location.href);
+      u.searchParams.set('r', Date.now());
+      location.replace(u.toString());
+    } else if (v === BUILD) {
+      sessionStorage.removeItem('fn_auto_reload');
+    }
+  } catch (e) {}
+})();
 /* ================= 配置 ================= */
 const CFG = {
   url: 'https://msmqwllhxlfuglfryrxf.supabase.co',
