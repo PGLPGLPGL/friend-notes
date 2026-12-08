@@ -91,6 +91,21 @@
   /* ---------- 主区 ---------- */
   main{max-width:1080px;margin:0 auto;padding:56px 28px 90px}
   .hero{margin-bottom:48px}
+  #letterStage{
+    position:relative;margin:0 -10px;padding:26px 24px 30px;
+    border:1px solid var(--line-2);
+    background:var(--paper-2);
+    transition:background-image .3s;
+  }
+  #letterStage.has-photo{
+    background-size:cover;background-position:center;background-repeat:no-repeat;
+  }
+  #letterStage.has-photo::before{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(251,247,238,.84),rgba(251,247,238,.90));
+    pointer-events:none;
+  }
+  #letterStage > *{position:relative;z-index:1}
   .date-line{
     font-size:12px;letter-spacing:3px;color:var(--ink-3);
     display:flex;align-items:center;gap:12px;margin-bottom:20px;
@@ -367,12 +382,13 @@
       <div class="seal-logo serif">笺</div>
       <div>
         <h1>星笺</h1>
-        <small>只写给一个人</small>
       </div>
     </div>
     <div class="spacer"></div>
     <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">访客</span></span>
     <button class="tbtn" id="statsBtn">上线统计</button>
+    <button class="tbtn" id="bgBtn" style="display:none">背景</button>
+    <button class="tbtn" id="bgClearBtn" style="display:none">移除背景</button>
     <button class="tbtn solid" id="newBtn" style="display:none">写一封</button>
   </div>
 </header>
@@ -382,10 +398,10 @@
 <main>
   <section class="hero">
     <div class="date-line" id="todayLine">—</div>
-    <h2>写给你的<em>私人信笺</em></h2>
     <div id="dailyWrap"></div>
   </section>
 
+  <section id="letterStage">
   <div class="section-head">
     <span>信 笺</span>
     <i></i>
@@ -394,6 +410,7 @@
 
   <div class="grid" id="grid"></div>
   <div class="empty" id="empty">还没有信笺。<br>写下的第一篇，会出现在这里。</div>
+  </section>
 </main>
 
 <!-- 阅读 -->
@@ -480,6 +497,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<input type="file" id="bgFile" accept="image/*" hidden>
 
 <script>
 /* ================= 配置 ================= */
@@ -565,7 +583,10 @@ const backend = DEMO ? {
     ev.unshift({ role: role, target, created_at: new Date().toISOString() });
     demoWrite('fn_demo_events', ev);
   },
-  async getEvents(){ if (role !== 'owner') throw new Error('forbidden'); return demoRead('fn_demo_events', []); }
+  async getEvents(){ if (role !== 'owner') throw new Error('forbidden'); return demoRead('fn_demo_events', []); },
+  async getBackground(){ return localStorage.getItem('fn_demo_bg') || null; },
+  async setBackground(k, img){ localStorage.setItem('fn_demo_bg', img); },
+  async clearBackground(){ localStorage.removeItem('fn_demo_bg'); }
 } : {
   async listNotes(){ return await sb('notes?select=*&order=created_at.desc'); },
   async addVisit(r){ await sb('visits', { method:'POST', body:{ role:r }, headers:{ Prefer:'return=minimal' } }); },
@@ -577,7 +598,10 @@ const backend = DEMO ? {
   async updateNote(k, id, title, content, images){ await rpc('update_note', { k, p_id:id, p_title:title, p_content:content, p_images:images }); },
   async deleteNote(k, id){ await rpc('delete_note', { k, p_id:id }); },
   async clearRecords(k, target){ await rpc('clear_records', { k, target }); },
-  async getEvents(){ return await rpc('list_events', { k: ownerKey }); }
+  async getEvents(){ return await rpc('list_events', { k: ownerKey }); },
+  async getBackground(){ return await sb('rpc/get_background', { method:'POST', body:{} }); },
+  async setBackground(k, image){ await rpc('set_background', { k, p_image: image }); },
+  async clearBackground(k){ await rpc('clear_background', { k }); }
 };
 
 /* ================= 工具 ================= */
@@ -919,6 +943,8 @@ function applyRole(){
   $('roleText').textContent = role === 'owner' ? '书写中' : '访客';
   chip.classList.toggle('owner', role === 'owner');
   $('newBtn').style.display = role === 'owner' ? '' : 'none';
+  $('bgBtn').style.display = role === 'owner' ? '' : 'none';
+  if (role !== 'owner') $('bgClearBtn').style.display = 'none';
 }
 
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeModal(b.dataset.close));
@@ -965,12 +991,46 @@ $('clearOtherBtn').onclick = () => doClear(
   '清空对方的上线与阅读记录？对方那边也能看到这次清空。'
 );
 
+function applyBackground(img){
+  const stage = $('letterStage');
+  if (img){
+    stage.style.backgroundImage = `url("${img}")`;
+    stage.classList.add('has-photo');
+  } else {
+    stage.style.backgroundImage = '';
+    stage.classList.remove('has-photo');
+  }
+  $('bgClearBtn').style.display = (role === 'owner' && img) ? '' : 'none';
+}
+async function loadBackground(){
+  try { applyBackground(await backend.getBackground() || null); } catch(e){}
+}
+$('bgBtn').onclick = () => $('bgFile').click();
+$('bgFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    toast('正在处理图片…');
+    const img = await compressImage(f, 1600, .72);
+    await backend.setBackground(ownerKey, img);
+    applyBackground(img);
+    toast('背景已更新');
+  } catch(err){ toast('设置失败：' + err.message); }
+};
+$('bgClearBtn').onclick = async () => {
+  if (!confirm('移除背景图？')) return;
+  try { await backend.clearBackground(ownerKey); applyBackground(null); toast('已移除背景'); }
+  catch(e){ toast('移除失败：' + e.message); }
+};
+
 (async function init(){
   stampToday();
   renderDaily();
   $('demoBanner').style.display = DEMO ? 'block' : 'none';
   applyRole();
   await loadNotes();
+  await loadBackground();
   try { await backend.addVisit(role); } catch(e){}
 })();
 </script>
