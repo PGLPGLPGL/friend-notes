@@ -384,7 +384,7 @@
       </div>
     </div>
     <div class="spacer"></div>
-    <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">访客</span></span>
+    <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">远方的朋友</span></span>
     <button class="tbtn" id="statsBtn">上线统计</button>
     <button class="tbtn" id="verseBtn" style="display:none">诗句</button>
     <button class="tbtn" id="bgBtn" style="display:none">背景</button>
@@ -523,7 +523,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-08-2';
+const BUILD = '2026-12-08-3';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -989,7 +989,7 @@ function closeModal(id){ $(id).classList.remove('open'); document.body.style.ove
 function applyRole(){
   role = ownerKey ? 'owner' : 'friend';
   const chip = $('roleChip');
-  $('roleText').textContent = role === 'owner' ? '书写中' : '访客';
+  $('roleText').textContent = role === 'owner' ? '书写中' : '远方的朋友';
   chip.classList.toggle('owner', role === 'owner');
   $('newBtn').style.display = role === 'owner' ? '' : 'none';
   $('bgBtn').style.display = role === 'owner' ? '' : 'none';
