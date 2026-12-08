@@ -468,8 +468,13 @@
       <div style="margin-top:26px;font-size:11px;letter-spacing:3px;color:var(--ink-3)">对方读过的信笺</div>
       <div class="views-list" id="viewsList"></div>
     </div>
-    <div class="sheet-actions" id="resetWrap" style="display:none">
-      <button class="btn" id="resetBtn" style="color:var(--seal);border-color:rgba(147,50,47,.35)">清空上线记录</button>
+    <div id="logBlock" style="display:none">
+      <div style="margin-top:24px;font-size:11px;letter-spacing:3px;color:var(--ink-3)">清空记录</div>
+      <div class="views-list" id="logList"></div>
+    </div>
+    <div class="sheet-actions" id="clearWrap" style="display:none;flex-wrap:wrap;gap:10px">
+      <button class="btn" id="clearMineBtn" style="color:var(--seal);border-color:rgba(147,50,47,.35)">清空我的记录</button>
+      <button class="btn" id="clearOtherBtn" style="color:var(--seal);border-color:rgba(147,50,47,.35)">清空对方的记录</button>
     </div>
   </div>
 </div>
@@ -547,7 +552,20 @@ const backend = DEMO ? {
     const a = (await this.listNotes()).filter(n => n.id !== id);
     demoWrite(LS.notes, a);
   },
-  async resetStats(){ demoWrite(LS.visits, []); demoWrite(LS.views, []); }
+  async clearRecords(k, target){
+    if (target === 'owner' || target === 'all'){
+      demoWrite(LS.visits, demoRead(LS.visits, []).filter(v => v.role !== 'owner'));
+      demoWrite(LS.views, demoRead(LS.views, []).filter(v => v.role !== 'owner'));
+    }
+    if (target === 'friend' || target === 'all'){
+      demoWrite(LS.visits, demoRead(LS.visits, []).filter(v => v.role !== 'friend'));
+      demoWrite(LS.views, demoRead(LS.views, []).filter(v => v.role !== 'friend'));
+    }
+    const ev = demoRead('fn_demo_events', []);
+    ev.unshift({ role: role, target, created_at: new Date().toISOString() });
+    demoWrite('fn_demo_events', ev);
+  },
+  async getEvents(){ if (role !== 'owner') throw new Error('forbidden'); return demoRead('fn_demo_events', []); }
 } : {
   async listNotes(){ return await sb('notes?select=*&order=created_at.desc'); },
   async addVisit(r){ await sb('visits', { method:'POST', body:{ role:r }, headers:{ Prefer:'return=minimal' } }); },
@@ -558,7 +576,8 @@ const backend = DEMO ? {
   async createNote(k, title, content, images){ return await rpc('create_note', { k, p_title:title, p_content:content, p_images:images }); },
   async updateNote(k, id, title, content, images){ await rpc('update_note', { k, p_id:id, p_title:title, p_content:content, p_images:images }); },
   async deleteNote(k, id){ await rpc('delete_note', { k, p_id:id }); },
-  async resetStats(){ await rpc('reset_stats', { k: ownerKey }); }
+  async clearRecords(k, target){ await rpc('clear_records', { k, target }); },
+  async getEvents(){ return await rpc('list_events', { k: ownerKey }); }
 };
 
 /* ================= 工具 ================= */
@@ -826,7 +845,10 @@ function syncTabs(){
   $('tabOwner').onclick = () => { statRole = 'owner'; syncTabs(); paintStats(); };
   $('tabFriend').onclick = () => { statRole = 'friend'; syncTabs(); paintStats(); };
   $('viewsBlock').style.display = role === 'owner' ? 'block' : 'none';
-  $('resetWrap').style.display = role === 'owner' ? 'flex' : 'none';
+  $('clearWrap').style.display = 'flex';
+  $('clearMineBtn').textContent = role === 'owner' ? '清空我的记录' : '清空我的上线记录';
+  $('clearOtherBtn').style.display = role === 'owner' ? '' : 'none';
+  $('logBlock').style.display = role === 'owner' ? 'block' : 'none';
 }
 async function refreshStats(){
   try {
@@ -844,6 +866,19 @@ async function refreshStats(){
         : '<div style="color:var(--ink-3);font-size:13px">还没有人读过</div>';
     } catch(e){
       $('viewsList').innerHTML = '<div style="color:var(--ink-3);font-size:13px">读取失败：' + esc(e.message) + '</div>';
+    }
+    try {
+      const evs = await backend.getEvents() || [];
+      const label = ev => {
+        if (ev.role === 'owner' && ev.target === 'owner') return '你清空了自己的记录';
+        if (ev.role === 'owner') return '你清空了对方的记录';
+        return '对方清空了自己的记录';
+      };
+      $('logList').innerHTML = evs.length
+        ? evs.map(ev => `<div class="v"><span>${label(ev)}</span><span>${esc(fmt(ev.created_at))}</span></div>`).join('')
+        : '<div style="color:var(--ink-3);font-size:13px">还没有清空记录</div>';
+    } catch(e){
+      $('logList').innerHTML = '';
     }
   }
 }
@@ -910,11 +945,24 @@ $('eFile').onchange = async e => {
 };
 $('calPrev').onclick = () => { calMonth.setMonth(calMonth.getMonth()-1); paintStats(); };
 $('calNext').onclick = () => { calMonth.setMonth(calMonth.getMonth()+1); paintStats(); };
-$('resetBtn').onclick = async () => {
-  if (!confirm('清空全部上线与阅读记录？此操作不可撤销。')) return;
-  try { await backend.resetStats(); await refreshStats(); toast('记录已清空'); }
-  catch(e){ toast('清空失败：' + e.message); }
-};
+async function doClear(target, ask){
+  if (!confirm(ask)) return;
+  try {
+    await backend.clearRecords(ownerKey, target);
+    await refreshStats();
+    toast('已清空');
+  } catch(e){
+    toast('清空失败：' + e.message);
+  }
+}
+$('clearMineBtn').onclick = () => doClear(
+  role === 'owner' ? 'owner' : 'friend',
+  role === 'owner' ? '清空你自己的上线与阅读记录？' : '清空你自己的上线记录？'
+);
+$('clearOtherBtn').onclick = () => doClear(
+  'friend',
+  '清空对方的上线与阅读记录？对方那边也能看到这次清空。'
+);
 
 (async function init(){
   stampToday();
