@@ -356,8 +356,6 @@
     <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">访客</span></span>
     <button class="tbtn" id="statsBtn">上线统计</button>
     <button class="tbtn solid" id="newBtn" style="display:none">写一封</button>
-    <button class="tbtn" id="logoutBtn" style="display:none">退出</button>
-    <button class="tbtn" id="ownerBtn">主人入口</button>
   </div>
 </header>
 
@@ -377,7 +375,7 @@
   </div>
 
   <div class="grid" id="grid"></div>
-  <div class="empty" id="empty">还没有信笺。<br>主人写下的第一篇，会出现在这里。</div>
+  <div class="empty" id="empty">还没有信笺。<br>写下的第一篇，会出现在这里。</div>
 </main>
 
 <!-- 阅读 -->
@@ -769,8 +767,6 @@ function applyRole(){
   $('roleText').textContent = role === 'owner' ? '书写中' : '访客';
   chip.classList.toggle('owner', role === 'owner');
   $('newBtn').style.display = role === 'owner' ? '' : 'none';
-  $('logoutBtn').style.display = role === 'owner' ? '' : 'none';
-  $('ownerBtn').style.display = role === 'owner' ? 'none' : '';
 }
 
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeModal(b.dataset.close));
@@ -784,24 +780,6 @@ document.addEventListener('keydown', e => {
 $('statsBtn').onclick = openStats;
 $('newBtn').onclick = () => openEditor(null);
 $('saveBtn').onclick = saveNote;
-$('logoutBtn').onclick = () => {
-  localStorage.removeItem(LS.key);
-  ownerKey = '';
-  applyRole();
-  loadNotes();
-  toast('已退出书写模式');
-};
-$('ownerBtn').onclick = async () => {
-  const k = prompt('请输入你的私密口令：');
-  if (!k) return;
-  const ok = await backend.verifyKey(k.trim());
-  if (!ok) return toast('口令不对');
-  ownerKey = k.trim();
-  localStorage.setItem(LS.key, ownerKey);
-  applyRole();
-  await loadNotes();
-  toast('已进入书写模式');
-};
 $('eFile').onchange = async e => {
   const files = [...e.target.files];
   e.target.value = '';
