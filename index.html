@@ -111,6 +111,24 @@
     margin:0;max-width:560px;color:var(--ink-3);
     font-size:14px;line-height:2;letter-spacing:1.2px;
   }
+  .hero .verse{
+    font-family:"Songti SC","Noto Serif SC",serif;
+    font-size:clamp(17px,2.2vw,21px);line-height:2.1;
+    letter-spacing:1.6px;color:var(--ink-2);
+    max-width:640px;margin:0 0 10px;
+  }
+  .hero .verse-src{
+    margin:0;font-size:12px;letter-spacing:2px;color:var(--ink-3);
+  }
+  .term-tag{
+    display:inline-block;font-size:11px;letter-spacing:3px;color:var(--seal);
+    border:1px solid rgba(147,50,47,.35);padding:3px 10px;margin-bottom:14px;
+  }
+  .term-wish{
+    font-family:"Songti SC","Noto Serif SC",serif;
+    font-size:clamp(16px,2vw,19px);line-height:2.1;letter-spacing:1.4px;
+    color:var(--seal);margin:0;
+  }
 
   /* ---------- 笔记卡片 ---------- */
   .section-head{
@@ -365,7 +383,7 @@
   <section class="hero">
     <div class="date-line" id="todayLine">—</div>
     <h2>写给你的<em>私人信笺</em></h2>
-    <p>字迹是模糊的，要亲手点开才能读。你来过的时间、读过的篇幅，都会被安静地记下来。</p>
+    <div id="dailyWrap"></div>
   </section>
 
   <div class="section-head">
@@ -556,11 +574,109 @@ const fmt = iso => {
 };
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
+/* ================= 每日一句 / 节气 ================= */
+const POEMS = [
+  { t:'人生如逆旅，我亦是行人。', s:'苏轼《临江仙·送钱穆父》' },
+  { t:'山有木兮木有枝，心悦君兮君不知。', s:'《越人歌》' },
+  { t:'长风破浪会有时，直挂云帆济沧海。', s:'李白《行路难》' },
+  { t:'海内存知己，天涯若比邻。', s:'王勃《送杜少府之任蜀州》' },
+  { t:'但愿人长久，千里共婵娟。', s:'苏轼《水调歌头》' },
+  { t:'落霞与孤鹜齐飞，秋水共长天一色。', s:'王勃《滕王阁序》' },
+  { t:'山重水复疑无路，柳暗花明又一村。', s:'陆游《游山西村》' },
+  { t:'会当凌绝顶，一览众山小。', s:'杜甫《望岳》' },
+  { t:'采菊东篱下，悠然见南山。', s:'陶渊明《饮酒》' },
+  { t:'行到水穷处，坐看云起时。', s:'王维《终南别业》' },
+  { t:'人生到处知何似，应似飞鸿踏雪泥。', s:'苏轼《和子由渑池怀旧》' },
+  { t:'此心安处是吾乡。', s:'苏轼《定风波》' },
+  { t:'莫愁前路无知己，天下谁人不识君。', s:'高适《别董大》' },
+  { t:'欲穷千里目，更上一层楼。', s:'王之涣《登鹳雀楼》' },
+  { t:'竹杖芒鞋轻胜马，谁怕？一蓑烟雨任平生。', s:'苏轼《定风波》' },
+  { t:'醉后不知天在水，满船清梦压星河。', s:'唐珙《题龙阳县青草湖》' },
+  { t:'人生若只如初见，何事秋风悲画扇。', s:'纳兰性德《木兰花令》' },
+  { t:'执子之手，与子偕老。', s:'《诗经·邶风》' },
+  { t:'一日不见，如三秋兮。', s:'《诗经·王风》' },
+  { t:'江南无所有，聊赠一枝春。', s:'陆凯《赠范晔》' },
+  { t:'天街小雨润如酥，草色遥看近却无。', s:'韩愈《早春呈水部张十八员外》' },
+  { t:'稻花香里说丰年，听取蛙声一片。', s:'辛弃疾《西江月》' },
+  { t:'人间有味是清欢。', s:'苏轼《浣溪沙》' },
+  { t:'山中何事？松花酿酒，春水煎茶。', s:'张可久《人月圆》' },
+  { t:'且将新火试新茶，诗酒趁年华。', s:'苏轼《望江南》' },
+  { t:'春水碧于天，画船听雨眠。', s:'韦庄《菩萨蛮》' },
+  { t:'小楼一夜听春雨，深巷明朝卖杏花。', s:'陆游《临安春雨初霁》' },
+  { t:'晚来天欲雪，能饮一杯无？', s:'白居易《问刘十九》' },
+  { t:'柴门闻犬吠，风雪夜归人。', s:'刘长卿《逢雪宿芙蓉山主人》' },
+  { t:'愿我如星君如月，夜夜流光相皎洁。', s:'范成大《车遥遥篇》' }
+];
+
+const SOLAR_NAMES = ['小寒','大寒','立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至'];
+const SOLAR_C = [5.4055,20.12,3.87,18.73,5.63,20.646,4.81,20.1,5.52,21.04,5.678,21.37,7.108,22.83,7.5,23.13,7.646,23.042,8.318,23.438,7.438,22.36,7.18,21.94];
+const TERM_WISH = [
+  '寒未至深，粥要热，夜要早。',
+  '一年最冷时，护好手脚，也护好心情。',
+  '春天在路上，先把窗开一条缝。',
+  '雨落无声，记得带伞，也记得抬头。',
+  '春雷唤醒万物，也愿你好眠。',
+  '昼夜平分，愿你诸事也平顺。',
+  '风清景明，念故人，也惜眼前人。',
+  '雨生百谷，愿你心里也有新芽。',
+  '夏始风暖，宜清淡，宜从容。',
+  '小满未满，正好，别太用力。',
+  '忙而不乱，收一收，也种一种。',
+  '日头最长，愿你心里也亮堂。',
+  '暑气初盛，多饮温水，少贪凉。',
+  '一年最热处，寻荫，静心。',
+  '一叶知秋，记得添件薄衫。',
+  '暑气渐收，夜风凉，盖好被。',
+  '露水起了，早晚添衣。',
+  '昼夜平分，愿你收成满仓。',
+  '露寒，脚要暖，心要松。',
+  '霜落，添衣，吃一口热的。',
+  '冬始，藏好力气，慢慢过。',
+  '雪未大，天已寒，煮茶听风。',
+  '雪盛天寒，添衣，围炉，早归。',
+  '夜最长，吃一碗热的，睡个好觉。'
+];
+
+function termOfDay(d){
+  const y = d.getFullYear();
+  if (y < 2000 || y > 2099) return null;
+  const Y = y % 100;
+  for (let i = 0; i < 24; i++){
+    const day = Math.floor(Y * 0.2422 + SOLAR_C[i]) - Math.floor((Y - 1) / 4);
+    const td = new Date(y, Math.floor(i / 2), day);
+    if (td.getMonth() === d.getMonth() && td.getDate() === d.getDate()){
+      return { name: SOLAR_NAMES[i], wish: TERM_WISH[i] };
+    }
+  }
+  return null;
+}
+
+function renderDaily(){
+  const d = new Date();
+  let term = termOfDay(d);
+  const preview = new URLSearchParams(location.search).get('term');
+  const pi = preview ? SOLAR_NAMES.indexOf(preview) : -1;
+  if (pi >= 0) term = { name: SOLAR_NAMES[pi], wish: TERM_WISH[pi] };
+  const wrap = $('dailyWrap');
+  if (term){
+    wrap.innerHTML = `
+      <div class="term-tag">${pi >= 0 ? '预览' : '今日'} · ${term.name}</div>
+      <p class="term-wish">${term.wish}</p>`;
+  } else {
+    const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+    const p = POEMS[doy % POEMS.length];
+    wrap.innerHTML = `
+      <p class="verse">「${p.t}」</p>
+      <p class="verse-src">—— ${p.s}</p>`;
+  }
+}
+
 function stampToday(){
   const d = new Date();
   const w = '日一二三四五六'[d.getDay()];
   const cn = n => String(n).padStart(2,'0');
-  $('todayLine').textContent = `${d.getFullYear()} 年 ${cn(d.getMonth()+1)} 月 ${cn(d.getDate())} 日 · 星期${w}`;
+  const term = termOfDay(d);
+  $('todayLine').textContent = `${d.getFullYear()} 年 ${cn(d.getMonth()+1)} 月 ${cn(d.getDate())} 日 · 星期${w}` + (term ? ` · ${term.name}` : '');
 }
 
 function compressImage(file, max, quality){
@@ -802,6 +918,7 @@ $('resetBtn').onclick = async () => {
 
 (async function init(){
   stampToday();
+  renderDaily();
   $('demoBanner').style.display = DEMO ? 'block' : 'none';
   applyRole();
   await loadNotes();
