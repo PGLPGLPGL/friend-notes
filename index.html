@@ -386,6 +386,7 @@
     <div class="spacer"></div>
     <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">访客</span></span>
     <button class="tbtn" id="statsBtn">上线统计</button>
+    <button class="tbtn" id="verseBtn" style="display:none">诗句</button>
     <button class="tbtn" id="bgBtn" style="display:none">背景</button>
     <button class="tbtn" id="bgClearBtn" style="display:none">移除背景</button>
     <button class="tbtn solid" id="newBtn" style="display:none">写一封</button>
@@ -495,12 +496,34 @@
   </div>
 </div>
 
+<div class="modal" id="verseModal">
+  <div class="sheet" style="max-width:540px">
+    <button class="x" data-close="verseModal">×</button>
+    <div class="v-head">
+      <div class="v-kicker">VERSE</div>
+      <h2>自定义诗句</h2>
+    </div>
+    <div class="field">
+      <label>诗句</label>
+      <input id="vText" placeholder="例如：人间有味是清欢。">
+    </div>
+    <div class="field">
+      <label>出处（可留空）</label>
+      <input id="vSrc" placeholder="例如：苏轼《浣溪沙》">
+    </div>
+    <div class="sheet-actions">
+      <button class="btn" id="vResetBtn">恢复每日轮换</button>
+      <button class="btn primary" id="vSaveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <input type="file" id="bgFile" accept="image/*" hidden>
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-08-1';
+const BUILD = '2026-12-08-2';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -601,7 +624,10 @@ const backend = DEMO ? {
   async getEvents(){ if (role !== 'owner') throw new Error('forbidden'); return demoRead('fn_demo_events', []); },
   async getBackground(){ return localStorage.getItem('fn_demo_bg') || null; },
   async setBackground(k, img){ localStorage.setItem('fn_demo_bg', img); },
-  async clearBackground(){ localStorage.removeItem('fn_demo_bg'); }
+  async clearBackground(){ localStorage.removeItem('fn_demo_bg'); },
+  async getVerse(){ return demoRead('fn_demo_verse', null); },
+  async setVerse(k, t, s){ demoWrite('fn_demo_verse', { t, s }); },
+  async clearVerse(){ localStorage.removeItem('fn_demo_verse'); }
 } : {
   async listNotes(){ return await sb('notes?select=*&order=created_at.desc'); },
   async addVisit(r){ await sb('visits', { method:'POST', body:{ role:r }, headers:{ Prefer:'return=minimal' } }); },
@@ -616,7 +642,10 @@ const backend = DEMO ? {
   async getEvents(){ return await rpc('list_events', { k: ownerKey }); },
   async getBackground(){ return await sb('rpc/get_background', { method:'POST', body:{} }); },
   async setBackground(k, image){ await rpc('set_background', { k, p_image: image }); },
-  async clearBackground(k){ await rpc('clear_background', { k }); }
+  async clearBackground(k){ await rpc('clear_background', { k }); },
+  async getVerse(){ return await sb('rpc/get_verse', { method:'POST', body:{} }); },
+  async setVerse(k, t, s){ await rpc('set_verse', { k, p_text:t, p_source:s }); },
+  async clearVerse(k){ await rpc('clear_verse', { k }); }
 };
 
 /* ================= 工具 ================= */
@@ -720,6 +749,10 @@ function renderDaily(){
     wrap.innerHTML = `
       <div class="term-tag">${pi >= 0 ? '预览' : '今日'} · ${term.name}</div>
       <p class="term-wish">${term.wish}</p>`;
+  } else if (customVerse && customVerse.t){
+    wrap.innerHTML = `
+      <p class="verse">「${esc(customVerse.t)}」</p>
+      ${customVerse.s ? `<p class="verse-src">—— ${esc(customVerse.s)}</p>` : ''}`;
   } else {
     const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
     const p = POEMS[doy % POEMS.length];
@@ -764,6 +797,7 @@ let editorImages = [];
 let statRole = role;
 let calMonth = new Date();
 let visitsCache = [];
+let customVerse = null;
 
 /* ================= 渲染列表 ================= */
 async function loadNotes(){
@@ -959,6 +993,7 @@ function applyRole(){
   chip.classList.toggle('owner', role === 'owner');
   $('newBtn').style.display = role === 'owner' ? '' : 'none';
   $('bgBtn').style.display = role === 'owner' ? '' : 'none';
+  $('verseBtn').style.display = role === 'owner' ? '' : 'none';
   if (role !== 'owner') $('bgClearBtn').style.display = 'none';
 }
 
@@ -1020,6 +1055,10 @@ function applyBackground(img){
 async function loadBackground(){
   try { applyBackground(await backend.getBackground() || null); } catch(e){}
 }
+async function loadVerse(){
+  try { customVerse = await backend.getVerse(); } catch(e){ customVerse = null; }
+  renderDaily();
+}
 $('bgBtn').onclick = () => $('bgFile').click();
 $('bgFile').onchange = async e => {
   const f = e.target.files[0];
@@ -1038,14 +1077,40 @@ $('bgClearBtn').onclick = async () => {
   try { await backend.clearBackground(ownerKey); applyBackground(null); toast('已移除背景'); }
   catch(e){ toast('移除失败：' + e.message); }
 };
+$('verseBtn').onclick = () => {
+  $('vText').value = customVerse && customVerse.t ? customVerse.t : '';
+  $('vSrc').value = customVerse && customVerse.s ? customVerse.s : '';
+  openModal('verseModal');
+};
+$('vSaveBtn').onclick = async () => {
+  const t = $('vText').value.trim();
+  const s = $('vSrc').value.trim();
+  if (!t) return toast('先写一句诗句');
+  try {
+    await backend.setVerse(ownerKey, t, s);
+    customVerse = { t, s };
+    renderDaily();
+    closeModal('verseModal');
+    toast('诗句已保存');
+  } catch(e){ toast('保存失败：' + e.message); }
+};
+$('vResetBtn').onclick = async () => {
+  try {
+    await backend.clearVerse(ownerKey);
+    customVerse = null;
+    renderDaily();
+    closeModal('verseModal');
+    toast('已恢复每日轮换');
+  } catch(e){ toast('操作失败：' + e.message); }
+};
 
 (async function init(){
   stampToday();
-  renderDaily();
   $('demoBanner').style.display = DEMO ? 'block' : 'none';
   applyRole();
   await loadNotes();
   await loadBackground();
+  await loadVerse();
   try { await backend.addVisit(role); } catch(e){}
 })();
 </script>
