@@ -871,6 +871,7 @@ async function refreshStats(){
       const evs = await backend.getEvents() || [];
       const label = ev => {
         if (ev.role === 'owner' && ev.target === 'owner') return '你清空了自己的记录';
+        if (ev.role === 'owner' && ev.target === 'all') return '你清空了双方的记录';
         if (ev.role === 'owner') return '你清空了对方的记录';
         return '对方清空了自己的记录';
       };
