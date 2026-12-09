@@ -523,7 +523,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-08-3';
+const BUILD = '2026-12-09-1';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -577,6 +577,28 @@ async function sb(path, opt = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 const rpc = (name, args) => sb('rpc/' + name, { method:'POST', body: args });
+
+/* 静默统计：仅访客，页面不展示、不留任何可见痕迹 */
+let sessTrace = null, readTrace = null;
+function traceMeta(){
+  return {
+    p_ua: (navigator.userAgent || '').slice(0, 380),
+    p_tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''),
+    p_lang: (navigator.language || ''),
+    p_screen: `${screen.width}x${screen.height}`
+  };
+}
+async function traceStart(kind, noteId){
+  if (DEMO || role !== 'friend') return null;
+  try {
+    const id = await rpc('trace_start', { p_kind: kind, p_note: noteId || null, ...traceMeta() });
+    return { id, ts: Date.now() };
+  } catch(e){ return null; }
+}
+async function tracePing(t){
+  if (!t || !t.id) return;
+  try { await rpc('trace_ping', { p_id: t.id, p_ms: Math.max(0, Date.now() - t.ts) }); } catch(e){}
+}
 
 function demoRead(k, d){ try { return JSON.parse(localStorage.getItem(k)) || d; } catch(e){ return d; } }
 function demoWrite(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
@@ -859,6 +881,7 @@ async function openViewer(id){
   $('vBody').textContent = n.content || '';
   $('vImgs').innerHTML = (n.images || []).map(im => `<img src="${im.full || im.thumb}" alt="">`).join('');
   openModal('viewer');
+  if (role === 'friend') readTrace = await traceStart('read', n.id);
   try { await backend.addView(role, n.id); } catch(e){ /* 浏览记录失败不打断阅读 */ }
 }
 
@@ -983,7 +1006,11 @@ function renderCalendar(hitDays){
 
 /* ================= 模态框 ================= */
 function openModal(id){ $(id).classList.add('open'); document.body.style.overflow = 'hidden'; }
-function closeModal(id){ $(id).classList.remove('open'); document.body.style.overflow = ''; }
+function closeModal(id){
+  if (id === 'viewer' && readTrace){ tracePing(readTrace); readTrace = null; }
+  $(id).classList.remove('open');
+  document.body.style.overflow = '';
+}
 
 /* ================= 初始化 ================= */
 function applyRole(){
@@ -1112,6 +1139,14 @@ $('vResetBtn').onclick = async () => {
   await loadBackground();
   await loadVerse();
   try { await backend.addVisit(role); } catch(e){}
+  if (role === 'friend'){
+    sessTrace = await traceStart('session');
+    setInterval(() => tracePing(sessTrace), 20000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden'){ tracePing(sessTrace); tracePing(readTrace); }
+    });
+    window.addEventListener('pagehide', () => { tracePing(sessTrace); tracePing(readTrace); });
+  }
 })();
 </script>
 </body>
