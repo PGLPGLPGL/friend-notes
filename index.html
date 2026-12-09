@@ -481,7 +481,10 @@
     </div>
     <div class="cal" id="cal"></div>
     <div id="viewsBlock" style="display:none">
-      <div style="margin-top:26px;font-size:11px;letter-spacing:3px;color:var(--ink-3)">对方读过的信笺</div>
+      <div style="margin-top:26px;display:flex;align-items:baseline;justify-content:space-between;font-size:11px;letter-spacing:3px;color:var(--ink-3)">
+        <span>对方读过</span>
+        <span id="viewsCount" style="letter-spacing:1px;font-variant-numeric:tabular-nums">0 封</span>
+      </div>
       <div class="views-list" id="viewsList"></div>
     </div>
     <div id="logBlock" style="display:none">
@@ -522,7 +525,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-09-5';
+const BUILD = '2026-12-09-6';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -959,6 +962,7 @@ async function refreshStats(){
       const friendViews = views.filter(v => v.role === 'friend');
       const map = {};
       notes.forEach(n => map[String(n.id)] = n.title);
+      $('viewsCount').textContent = friendViews.length + ' 封';
       $('viewsList').innerHTML = friendViews.length
         ? friendViews.map(v => `<div class="v"><span>${esc(map[String(v.note_id)] || '已删除的信笺')}</span><span>${esc(fmt(v.viewed_at))}</span></div>`).join('')
         : '<div style="color:var(--ink-3);font-size:13px">还没有人读过</div>';
