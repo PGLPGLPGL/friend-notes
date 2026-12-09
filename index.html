@@ -385,7 +385,7 @@
     </div>
     <div class="spacer"></div>
     <span class="chip" id="roleChip"><span class="dot"></span><span id="roleText">我的朋友</span></span>
-    <button class="tbtn" id="statsBtn">上线统计</button>
+    <button class="tbtn" id="statsBtn">日历</button>
     <button class="tbtn" id="verseBtn" style="display:none">诗句</button>
     <button class="tbtn" id="bgBtn" style="display:none">背景</button>
     <button class="tbtn" id="bgClearBtn" style="display:none">移除背景</button>
@@ -462,7 +462,7 @@
     <button class="x" data-close="stats">×</button>
     <div class="v-head">
       <div class="v-kicker">TRACE</div>
-      <h2>上线痕迹</h2>
+      <h2>日历</h2>
     </div>
     <div class="tabs">
       <button id="tabOwner" class="on">我</button>
@@ -523,7 +523,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-09-3';
+const BUILD = '2026-12-09-4';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
