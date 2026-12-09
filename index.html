@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>星笺</title>
+<link rel="preconnect" href="https://msmqwllhxlfuglfryrxf.supabase.co" crossorigin>
+<link rel="dns-prefetch" href="https://msmqwllhxlfuglfryrxf.supabase.co">
 <style>
   :root{
     --paper:#f4eee2;
@@ -524,7 +526,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-09-7';
+const BUILD = '2026-12-09-8';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -1086,10 +1088,23 @@ function applyBackground(img){
   $('bgClearBtn').style.display = (role === 'owner' && img) ? '' : 'none';
 }
 async function loadBackground(){
-  try { applyBackground(await backend.getBackground() || null); } catch(e){}
+  try {
+    const cached = localStorage.getItem('fn_bg');
+    if (cached) applyBackground(cached === 'null' ? null : cached);
+  } catch(e){}
+  try {
+    const bg = await backend.getBackground() || null;
+    applyBackground(bg);
+    try { localStorage.setItem('fn_bg', bg || 'null'); } catch(e){}
+  } catch(e){}
 }
 async function loadVerse(){
+  try {
+    const cached = localStorage.getItem('fn_verse');
+    if (cached) { customVerse = JSON.parse(cached); renderDaily(); }
+  } catch(e){}
   try { customVerse = await backend.getVerse(); } catch(e){ customVerse = null; }
+  try { localStorage.setItem('fn_verse', JSON.stringify(customVerse)); } catch(e){}
   renderDaily();
 }
 $('bgBtn').onclick = () => $('bgFile').click();
@@ -1102,12 +1117,13 @@ $('bgFile').onchange = async e => {
     const img = await compressImage(f, 1600, .72);
     await backend.setBackground(ownerKey, img);
     applyBackground(img);
+    try { localStorage.setItem('fn_bg', img); } catch(e){}
     toast('背景已更新');
   } catch(err){ toast('设置失败：' + err.message); }
 };
 $('bgClearBtn').onclick = async () => {
   if (!confirm('移除背景图？')) return;
-  try { await backend.clearBackground(ownerKey); applyBackground(null); toast('已移除背景'); }
+  try { await backend.clearBackground(ownerKey); applyBackground(null); try { localStorage.setItem('fn_bg','null'); } catch(e){} toast('已移除背景'); }
   catch(e){ toast('移除失败：' + e.message); }
 };
 $('verseBtn').onclick = () => {
@@ -1122,6 +1138,7 @@ $('vSaveBtn').onclick = async () => {
   try {
     await backend.setVerse(ownerKey, t, s);
     customVerse = { t, s };
+    try { localStorage.setItem('fn_verse', JSON.stringify(customVerse)); } catch(e){}
     renderDaily();
     closeModal('verseModal');
     toast('诗句已保存');
@@ -1131,6 +1148,7 @@ $('vResetBtn').onclick = async () => {
   try {
     await backend.clearVerse(ownerKey);
     customVerse = null;
+    try { localStorage.setItem('fn_verse', 'null'); } catch(e){}
     renderDaily();
     closeModal('verseModal');
     toast('已恢复每日轮换');
@@ -1141,17 +1159,20 @@ $('vResetBtn').onclick = async () => {
   stampToday();
   $('demoBanner').style.display = DEMO ? 'block' : 'none';
   applyRole();
+  loadBackground();
+  loadVerse();
   await loadNotes();
-  await loadBackground();
-  await loadVerse();
-  if (!PEEK) try { await backend.addVisit(role); } catch(e){}
+  if (!PEEK) backend.addVisit(role).catch(() => {});
   if (!PEEK && role === 'friend'){
-    sessTrace = await traceStart('session');
-    setInterval(() => tracePing(sessTrace), 20000);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden'){ tracePing(sessTrace); tracePing(readTrace); }
+    traceStart('session').then(t => {
+      sessTrace = t;
+      if (!t) return;
+      setInterval(() => tracePing(sessTrace), 20000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden'){ tracePing(sessTrace); tracePing(readTrace); }
+      });
+      window.addEventListener('pagehide', () => { tracePing(sessTrace); tracePing(readTrace); });
     });
-    window.addEventListener('pagehide', () => { tracePing(sessTrace); tracePing(readTrace); });
   }
 })();
 </script>
