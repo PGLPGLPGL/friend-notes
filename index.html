@@ -523,7 +523,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-09-1';
+const BUILD = '2026-12-09-2';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -551,12 +551,14 @@ const LS = {
 };
 
 /* ================= 身份 ================= */
-const urlKey = new URLSearchParams(location.search).get('key');
-if (urlKey) {
+const params = new URLSearchParams(location.search);
+const PEEK = params.has('peek');
+const urlKey = params.get('key');
+if (urlKey && !PEEK) {
   localStorage.setItem(LS.key, urlKey);
   history.replaceState(null, '', location.pathname);
 }
-let ownerKey = localStorage.getItem(LS.key) || '';
+let ownerKey = PEEK ? '' : (localStorage.getItem(LS.key) || '');
 let role = ownerKey ? 'owner' : 'friend';
 
 /* ================= 后端 ================= */
@@ -589,7 +591,7 @@ function traceMeta(){
   };
 }
 async function traceStart(kind, noteId){
-  if (DEMO || role !== 'friend') return null;
+  if (DEMO || PEEK || role !== 'friend') return null;
   try {
     const id = await rpc('trace_start', { p_kind: kind, p_note: noteId || null, ...traceMeta() });
     return { id, ts: Date.now() };
@@ -881,7 +883,8 @@ async function openViewer(id){
   $('vBody').textContent = n.content || '';
   $('vImgs').innerHTML = (n.images || []).map(im => `<img src="${im.full || im.thumb}" alt="">`).join('');
   openModal('viewer');
-  if (role === 'friend') readTrace = await traceStart('read', n.id);
+  if (!PEEK && role === 'friend') readTrace = await traceStart('read', n.id);
+  if (PEEK) return;
   try { await backend.addView(role, n.id); } catch(e){ /* 浏览记录失败不打断阅读 */ }
 }
 
@@ -1138,8 +1141,8 @@ $('vResetBtn').onclick = async () => {
   await loadNotes();
   await loadBackground();
   await loadVerse();
-  try { await backend.addVisit(role); } catch(e){}
-  if (role === 'friend'){
+  if (!PEEK) try { await backend.addVisit(role); } catch(e){}
+  if (!PEEK && role === 'friend'){
     sessTrace = await traceStart('session');
     setInterval(() => tracePing(sessTrace), 20000);
     document.addEventListener('visibilitychange', () => {
