@@ -526,7 +526,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-09-8';
+const BUILD = '2026-12-10-1';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -830,6 +830,7 @@ let customVerse = null;
 async function loadNotes(){
   try {
     notes = await backend.listNotes() || [];
+    notes.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   } catch (e) {
     notes = [];
     toast('加载失败：' + e.message);
@@ -841,7 +842,7 @@ function renderGrid(){
   const grid = $('grid');
   grid.innerHTML = notes.map((n, i) => {
     const firstImg = (n.images && n.images[0] && n.images[0].thumb) || '';
-    const no = String(notes.length - i).padStart(2, '0');
+    const no = String(i + 1).padStart(2, '0');
     return `
       <article class="card" data-id="${esc(n.id)}">
         <div class="meta">
