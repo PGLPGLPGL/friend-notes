@@ -526,7 +526,7 @@
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-10-1';
+const BUILD = '2026-12-10-2';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -827,13 +827,46 @@ let visitsCache = [];
 let customVerse = null;
 
 /* ================= 渲染列表 ================= */
-async function loadNotes(){
+const NOTES_CACHE = 'fn_notes_cache';
+const byTime = (a, b) => new Date(a.created_at) - new Date(b.created_at);
+
+function cacheNotes(list){
   try {
-    notes = await backend.listNotes() || [];
-    notes.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  } catch (e) {
+    const slim = list.map(n => ({
+      id: n.id, title: n.title, content: (n.content || '').slice(0, 300),
+      created_at: n.created_at,
+      images: (n.images || []).slice(0, 1).map(im => ({ thumb: im.thumb }))
+    }));
+    localStorage.setItem(NOTES_CACHE, JSON.stringify(slim));
+  } catch(e){}
+}
+function readNotesCache(){
+  try {
+    const a = JSON.parse(localStorage.getItem(NOTES_CACHE) || 'null');
+    return Array.isArray(a) ? a : null;
+  } catch(e){ return null; }
+}
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+}
+
+async function loadNotes(){
+  const cached = readNotesCache();
+  if (cached && cached.length){          /* 先显示上次的内容，避免白屏/误显示为空 */
+    notes = cached.slice().sort(byTime);
+    renderGrid();
+  }
+  let fresh = null;
+  for (let i = 0; i < 2 && !fresh; i++){
+    try { fresh = await withTimeout(backend.listNotes(), 10000) || []; }
+    catch(e){ if (i === 0) await new Promise(r => setTimeout(r, 800)); }
+  }
+  if (fresh){
+    notes = fresh.sort(byTime);
+    cacheNotes(notes);
+  } else if (!cached){
     notes = [];
-    toast('加载失败：' + e.message);
+    toast('网络有点慢，稍后会自动恢复');
   }
   renderGrid();
 }
@@ -1048,8 +1081,8 @@ $('eFile').onchange = async e => {
   e.target.value = '';
   for (const f of files) {
     try {
-      const full = await compressImage(f, 1100, .72);
-      const thumb = await compressImage(f, 380, .6);
+      const full = await compressImage(f, 900, .66);
+      const thumb = await compressImage(f, 320, .55);
       editorImages.push({ thumb, full });
     } catch(err){ toast('图片处理失败'); }
   }
