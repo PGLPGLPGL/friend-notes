@@ -357,6 +357,23 @@
     opacity:0;pointer-events:none;transition:.28s;z-index:99;
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
+  .net-tip{
+    position:fixed;left:50%;bottom:28px;transform:translateX(-50%);
+    width:min(420px,calc(100% - 32px));
+    background:var(--paper-3);border:1px solid var(--line);
+    box-shadow:0 20px 44px -22px rgba(52,43,29,.45);
+    padding:18px 20px 16px;z-index:98;
+    transition:opacity .35s, transform .35s;
+  }
+  .net-tip b{display:block;font-size:13px;letter-spacing:3px;color:var(--seal);margin-bottom:8px;font-weight:600}
+  .net-tip p{margin:0 0 12px;font-size:12.5px;line-height:1.9;letter-spacing:1px;color:var(--ink-2)}
+  .net-tip button{
+    font-size:12px;letter-spacing:2px;color:var(--ink-2);
+    background:transparent;border:1px solid var(--line);
+    padding:7px 14px;cursor:pointer;transition:.2s;
+  }
+  .net-tip button:hover{border-color:var(--ink);color:var(--ink)}
+  .net-tip.hide{opacity:0;transform:translate(-50%,14px);pointer-events:none}
 
   .demo-banner{
     display:none;max-width:1080px;margin:16px auto 0;
@@ -521,12 +538,17 @@
   </div>
 </div>
 
+<div class="net-tip" id="netTip">
+  <b>正在打开</b>
+  <p>网络偶尔会慢一点。如果几秒后还没有看到信件，请下拉刷新页面，或者关掉后重新点开这个链接。</p>
+  <button type="button" id="netTipBtn">重新加载</button>
+</div>
 <div class="toast" id="toast"></div>
 <input type="file" id="bgFile" accept="image/*" hidden>
 
 <script>
 /* 版本号：每次部署更新，配合 v.txt 自动刷新缓存 */
-const BUILD = '2026-12-10-2';
+const BUILD = '2026-12-11-1';
 (async () => {
   try {
     const r = await fetch('v.txt?ts=' + Date.now(), { cache: 'no-store' });
@@ -1193,9 +1215,12 @@ $('vResetBtn').onclick = async () => {
   stampToday();
   $('demoBanner').style.display = DEMO ? 'block' : 'none';
   applyRole();
+  $('netTipBtn').addEventListener('click', () => location.reload());
+  if (role === 'owner') $('netTip').classList.add('hide');
   loadBackground();
   loadVerse();
   await loadNotes();
+  $('netTip').classList.add('hide');
   if (!PEEK) backend.addVisit(role).catch(() => {});
   if (!PEEK && role === 'friend'){
     traceStart('session').then(t => {
